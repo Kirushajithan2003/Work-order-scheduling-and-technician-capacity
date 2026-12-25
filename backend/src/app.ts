@@ -17,7 +17,13 @@ import { notFound } from "./utils/errors";
 export function createApp() {
   const app = express();
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      hsts: env.NODE_ENV === "production",
+      contentSecurityPolicy: env.NODE_ENV === "production" ? undefined : false
+    })
+  );
   app.use(
     cors({
       origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),

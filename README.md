@@ -56,9 +56,9 @@ cp frontend/.env.example frontend/.env
   - `PORT` (default `4000`), `NODE_ENV` (`development` | `test` | `production`)
   - `DATABASE_URL` — use port `5433` when running the included Docker Compose setup (`postgresql://postgres:postgres@127.0.0.1:5433/workorder_scheduling?schema=public`), or your local PostgreSQL connection string (`5432`)
   - `JWT_SECRET` — minimum 16 characters
-  - `JWT_EXPIRES_IN` (default `8h`), `CORS_ORIGIN` (default `http://localhost:5173`)
+  - `JWT_EXPIRES_IN` (default `8h`), `CORS_ORIGIN` (default `http://localhost:5173,http://127.0.0.1:5173,http://[::1]:5173`)
 - **`frontend/.env`**:
-  - `VITE_API_URL` (default `http://localhost:4000`)
+  - `VITE_API_URL` (default `"/api"` in Vite dev/preview proxy, or `"http://localhost:4000"` for standalone production API)
 
 ---
 

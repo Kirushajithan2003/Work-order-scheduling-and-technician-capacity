@@ -1,8 +1,10 @@
 import type { ApiErrorDetail, ApiErrorPayload } from "@/types/api";
 
 const TOKEN_STORAGE_KEY = "fieldops_token";
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/+$/, "") || "http://localhost:4000";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL?.trim() ||
+  (import.meta.env.DEV ? "/api" : "http://localhost:4000")
+).replace(/\/+$/, "");
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -66,6 +68,13 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const payload = parsed as ApiErrorPayload | null;
+    if (response.status >= 502 && !payload?.error?.message) {
+      throw new ApiClientError(
+        response.status,
+        "Unable to reach backend API server on http://localhost:4000. Run 'npm run dev' from the project root.",
+        "BACKEND_UNREACHABLE"
+      );
+    }
     const message =
       payload?.error?.message || `Request failed with status ${response.status}`;
     const code = payload?.error?.code || "API_ERROR";
