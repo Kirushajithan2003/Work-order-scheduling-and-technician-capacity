@@ -93,10 +93,16 @@ npm run db:reset     # Drop, reapply migrations, and reseed demo data (prisma mi
 
 ## 6. Frontend and Backend Startup Commands
 
-Run in separate terminals from the project root:
+Start **both** the Backend API (`http://localhost:4000`, OpenAPI spec at `http://localhost:4000/openapi.json`) and Frontend UI (`http://localhost:5173`) together from the project root:
 
 ```bash
-# Backend API (http://localhost:4000, OpenAPI spec at http://localhost:4000/openapi.json)
+npm run dev
+```
+
+Or run them in separate terminals:
+
+```bash
+# Backend API (http://localhost:4000)
 npm run dev:backend
 
 # Frontend App (http://localhost:5173)
