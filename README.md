@@ -153,3 +153,8 @@ npm run test:frontend# Run frontend Vitest + React Testing Library suite
   - Stateless JWT logout clears the client token without a server-side token blacklist prior to `JWT_EXPIRES_IN` (`8h`), though inactive accounts are blocked via database lookup on each authenticated request.
   - API specification is served as OpenAPI 3.0.3 JSON at `GET /openapi.json` (`backend/docs/openapi.json`) without a bundled HTML Swagger UI viewer.
   - Directory and capacity endpoints return unpaginated result lists (`GET /schedule-events` supports `limit`, default `50`).
+
+  ---
+
+  ## 10. Demonstration Video link
+  -https://drive.google.com/file/d/1GoYpBi5TmGLu5wwfVx56ncNDTngF3fjg/view?usp=drive_link
