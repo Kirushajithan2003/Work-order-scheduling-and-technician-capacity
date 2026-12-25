@@ -1,0 +1,22 @@
+{
+  "name": "work-order-scheduling-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Work Order Scheduling and Technician Capacity Management System",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "db:migrate": "npm --prefix backend run prisma:migrate",
+    "db:migrate:deploy": "npm --prefix backend run prisma:migrate:deploy",
+    "db:status": "npm --prefix backend run prisma:status",
+    "db:seed": "npm --prefix backend run prisma:seed",
+    "db:reseed": "npm --prefix backend run prisma:reseed",
+    "db:reset": "npm --prefix backend run prisma:reset",
+    "db:generate": "npm --prefix backend run prisma:generate",
+    "prisma": "npm --prefix backend exec prisma --"
+  }
+}

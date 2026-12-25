@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DISPATCHER
+  TECHNICIAN
+  MANAGER
+}
+
+enum WorkOrderPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum WorkOrderStatus {
+  PLANNED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ScheduleEventType {
+  WORK_ORDER_CREATED
+  ASSIGNED
+  RESCHEDULED
+  WORK_STARTED
+  PROGRESS_RECORDED
+  COMPLETED
+  CANCELLED
+  CAPACITY_RELEASED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  isActive     Boolean  @default(true) @map("is_active")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  technicianProfile  Technician?
+  createdWorkOrders  WorkOrder[]          @relation("WorkOrderCreatedBy")
+  createdAssignments ScheduleAssignment[] @relation("AssignmentAssignedBy")
+  scheduleEvents     ScheduleEvent[]      @relation("EventActor")
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model Technician {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @unique @map("user_id") @db.Uuid
+  name      String
+  email     String   @unique
+  phone     String
+  isActive  Boolean  @default(true) @map("is_active")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  skills         TechnicianSkill[]
+  shifts         Shift[]
+  assignments    ScheduleAssignment[]
+  scheduleEvents ScheduleEvent[]
+
+  @@index([isActive, name])
+  @@map("technicians")
+}
+
+model Skill {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  technicians TechnicianSkill[]
+  workOrders  WorkOrder[]
+
+  @@map("skills")
+}
+
+model TechnicianSkill {
+  technicianId String   @map("technician_id") @db.Uuid
+  skillId      String   @map("skill_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  technician Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([technicianId, skillId])
+  @@index([skillId])
+  @@map("technician_skills")
+}
+
+model Shift {
+  id           String    @id @default(uuid()) @db.Uuid
+  technicianId String    @map("technician_id") @db.Uuid
+  dayOfWeek    Int?      @map("day_of_week")
+  shiftDate    DateTime? @map("shift_date") @db.Date
+  startTime    String    @map("start_time")
+  endTime      String    @map("end_time")
+  isActive     Boolean   @default(true) @map("is_active")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  technician Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  @@index([technicianId, isActive])
+  @@index([technicianId, dayOfWeek, shiftDate])
+  @@map("shifts")
+}
+
+model WorkOrder {
+  id                     String            @id @default(uuid()) @db.Uuid
+  customerReference      String            @map("customer_reference")
+  jobSummary             String            @map("job_summary")
+  serviceAddress         String            @map("service_address")
+  requiredSkillId        String            @map("required_skill_id") @db.Uuid
+  priority               WorkOrderPriority @default(MEDIUM)
+  status                 WorkOrderStatus   @default(PLANNED)
+  plannedDurationMinutes Int               @map("planned_duration_minutes")
+  actualDurationMinutes  Int?              @map("actual_duration_minutes")
+  completionNotes        String?           @map("completion_notes")
+  createdById            String            @map("created_by_id") @db.Uuid
+  startedAt              DateTime?         @map("started_at")
+  completedAt            DateTime?         @map("completed_at")
+  cancelledAt            DateTime?         @map("cancelled_at")
+  version                Int               @default(1)
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+
+  requiredSkill  Skill                @relation(fields: [requiredSkillId], references: [id], onDelete: Restrict)
+  createdBy      User                 @relation("WorkOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  assignments    ScheduleAssignment[]
+  scheduleEvents ScheduleEvent[]
+
+  @@index([status, priority])
+  @@index([requiredSkillId])
+  @@index([customerReference])
+  @@index([createdAt])
+  @@map("work_orders")
+}
+
+model ScheduleAssignment {
+  id             String           @id @default(uuid()) @db.Uuid
+  workOrderId    String           @map("work_order_id") @db.Uuid
+  technicianId   String           @map("technician_id") @db.Uuid
+  scheduledStart DateTime         @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd   DateTime         @map("scheduled_end") @db.Timestamptz(6)
+  status         AssignmentStatus @default(SCHEDULED)
+  assignedById   String           @map("assigned_by_id") @db.Uuid
+  notes          String?
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  workOrder      WorkOrder       @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  technician     Technician      @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  assignedBy     User            @relation("AssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  scheduleEvents ScheduleEvent[]
+
+  @@index([technicianId, status, scheduledStart, scheduledEnd])
+  @@index([workOrderId, status])
+  @@map("schedule_assignments")
+}
+
+model ScheduleEvent {
+  id             String            @id @default(uuid()) @db.Uuid
+  workOrderId    String            @map("work_order_id") @db.Uuid
+  assignmentId   String?           @map("assignment_id") @db.Uuid
+  technicianId   String?           @map("technician_id") @db.Uuid
+  actorUserId    String?           @map("actor_user_id") @db.Uuid
+  eventType      ScheduleEventType @map("event_type")
+  previousStatus String?           @map("previous_status")
+  newStatus      String?           @map("new_status")
+  scheduledStart DateTime?         @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd   DateTime?         @map("scheduled_end") @db.Timestamptz(6)
+  notes          String?
+  metadata       Json?
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  workOrder  WorkOrder           @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  assignment ScheduleAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  technician Technician?         @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+  actor      User?               @relation("EventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workOrderId, createdAt])
+  @@index([technicianId, createdAt])
+  @@index([assignmentId])
+  @@map("schedule_events")
+}
