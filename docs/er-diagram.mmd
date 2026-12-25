@@ -1,0 +1,118 @@
+erDiagram
+    users ||--o| technicians : "user_id (0..1)"
+    users ||--o{ work_orders : "created_by_id"
+    users ||--o{ schedule_assignments : "assigned_by_id"
+    users |o--o{ schedule_events : "actor_user_id"
+
+    technicians ||--o{ technician_skills : "technician_id"
+    skills ||--o{ technician_skills : "skill_id"
+    technicians ||--o{ shifts : "technician_id"
+    technicians ||--o{ schedule_assignments : "technician_id"
+    technicians |o--o{ schedule_events : "technician_id"
+
+    skills ||--o{ work_orders : "required_skill_id"
+    work_orders ||--o{ schedule_assignments : "work_order_id"
+    work_orders ||--o{ schedule_events : "work_order_id"
+    schedule_assignments |o--o{ schedule_events : "assignment_id"
+
+    users {
+        uuid id PK
+        text name
+        text email UK
+        text password_hash
+        UserRole role
+        boolean is_active
+        int version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    technicians {
+        uuid id PK
+        uuid user_id FK,UK "nullable"
+        text name
+        text email UK
+        text phone
+        boolean is_active
+        int version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    skills {
+        uuid id PK
+        text code UK
+        text name UK
+        text description "nullable"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    technician_skills {
+        uuid technician_id PK,FK
+        uuid skill_id PK,FK
+        timestamp created_at
+    }
+
+    shifts {
+        uuid id PK
+        uuid technician_id FK
+        int day_of_week "nullable"
+        date shift_date "nullable"
+        text start_time
+        text end_time
+        boolean is_active
+        int version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    work_orders {
+        uuid id PK
+        text customer_reference
+        text job_summary
+        text service_address
+        uuid required_skill_id FK
+        WorkOrderPriority priority
+        WorkOrderStatus status
+        int planned_duration_minutes
+        int actual_duration_minutes "nullable"
+        text completion_notes "nullable"
+        uuid created_by_id FK
+        timestamp started_at "nullable"
+        timestamp completed_at "nullable"
+        timestamp cancelled_at "nullable"
+        int version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    schedule_assignments {
+        uuid id PK
+        uuid work_order_id FK
+        uuid technician_id FK
+        timestamptz scheduled_start
+        timestamptz scheduled_end
+        AssignmentStatus status
+        uuid assigned_by_id FK
+        text notes "nullable"
+        int version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    schedule_events {
+        uuid id PK
+        uuid work_order_id FK
+        uuid assignment_id FK "nullable"
+        uuid technician_id FK "nullable"
+        uuid actor_user_id FK "nullable"
+        ScheduleEventType event_type
+        text previous_status "nullable"
+        text new_status "nullable"
+        timestamptz scheduled_start "nullable"
+        timestamptz scheduled_end "nullable"
+        text notes "nullable"
+        jsonb metadata "nullable"
+        timestamp created_at
+    }

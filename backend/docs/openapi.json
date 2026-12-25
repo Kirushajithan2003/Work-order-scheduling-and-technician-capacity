@@ -1,0 +1,671 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Work Order Scheduling and Technician Capacity Management API",
+    "version": "1.0.0",
+    "description": "REST API for JWT authentication, technician & skill management, conflict-free half-open [start, end) work order scheduling, technician job execution workflows, and daily capacity analytics."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local Development Server"
+    }
+  ],
+  "tags": [
+    { "name": "System", "description": "Health and OpenAPI discovery" },
+    { "name": "Auth", "description": "Authentication and session user lookup" },
+    { "name": "Skills", "description": "Skill catalog management" },
+    { "name": "Technicians", "description": "Technician directory, shifts, status, and slot availability" },
+    { "name": "Work Orders", "description": "Work order creation, listing, unassigned diagnostics, and cancellation" },
+    { "name": "Scheduling", "description": "Assignment, rescheduling, schedule views, and audit history" },
+    { "name": "Workflow", "description": "Technician execution portal and status transitions" },
+    { "name": "Capacity", "description": "Daily workload summaries and capacity timeline board" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "UserRole": { "type": "string", "enum": ["DISPATCHER", "TECHNICIAN", "MANAGER"] },
+      "WorkOrderPriority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+      "WorkOrderStatus": { "type": "string", "enum": ["PLANNED", "ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+      "AssignmentStatus": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "RESCHEDULED"] },
+      "ScheduleEventType": {
+        "type": "string",
+        "enum": [
+          "WORK_ORDER_CREATED",
+          "ASSIGNED",
+          "RESCHEDULED",
+          "WORK_STARTED",
+          "PROGRESS_RECORDED",
+          "COMPLETED",
+          "CANCELLED",
+          "CAPACITY_RELEASED"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "details": {}
+            }
+          }
+        }
+      },
+      "AuthenticatedUser": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "$ref": "#/components/schemas/UserRole" },
+          "technicianId": { "type": "string", "format": "uuid", "nullable": true }
+        }
+      },
+      "Skill": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TechnicianDTO": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "userId": { "type": "string", "format": "uuid", "nullable": true },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string" },
+          "isActive": { "type": "boolean" },
+          "eligibleForScheduling": { "type": "boolean" },
+          "skills": { "type": "array", "items": { "type": "object" } },
+          "dailyShiftStart": { "type": "string", "example": "09:00" },
+          "dailyShiftEnd": { "type": "string", "example": "17:00" },
+          "shifts": { "type": "array", "items": { "type": "object" } },
+          "existingAssignments": { "type": "array", "items": { "type": "object" } },
+          "eligibility": { "type": "object" },
+          "version": { "type": "integer" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "WorkOrderDetail": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "customerReference": { "type": "string" },
+          "jobSummary": { "type": "string" },
+          "serviceAddress": { "type": "string" },
+          "requiredSkillId": { "type": "string", "format": "uuid" },
+          "priority": { "$ref": "#/components/schemas/WorkOrderPriority" },
+          "status": { "$ref": "#/components/schemas/WorkOrderStatus" },
+          "plannedDurationMinutes": { "type": "integer" },
+          "actualDurationMinutes": { "type": "integer", "nullable": true },
+          "completionNotes": { "type": "string", "nullable": true },
+          "createdById": { "type": "string", "format": "uuid" },
+          "startedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "version": { "type": "integer" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "requiredSkill": { "$ref": "#/components/schemas/Skill" },
+          "createdBy": { "type": "object" },
+          "assignments": { "type": "array", "items": { "type": "object" } },
+          "scheduleEvents": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  },
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check",
+        "security": [],
+        "responses": {
+          "200": { "description": "Service is healthy (`{ status: \"ok\" }`)" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Serve OpenAPI 3.0.3 JSON specification",
+        "security": [],
+        "responses": {
+          "200": { "description": "OpenAPI JSON document" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Authenticate user and obtain JWT",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "JWT token and AuthenticatedUser" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "INVALID_CREDENTIALS" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Return currently authenticated user profile",
+        "responses": {
+          "200": { "description": "Authenticated user details" },
+          "401": { "description": "UNAUTHORIZED or INVALID_TOKEN" }
+        }
+      }
+    },
+    "/skills": {
+      "get": {
+        "tags": ["Skills"],
+        "summary": "List registered skills",
+        "responses": {
+          "200": { "description": "Array of skills ordered alphabetically" },
+          "401": { "description": "UNAUTHORIZED" }
+        }
+      },
+      "post": {
+        "tags": ["Skills"],
+        "summary": "Create a skill (Dispatcher, Manager)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+                  "code": { "type": "string", "pattern": "^[A-Z0-9_-]{2,20}$" },
+                  "description": { "type": "string", "maxLength": 240 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created skill" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Technician role" },
+          "409": { "description": "SKILL_ALREADY_EXISTS" }
+        }
+      }
+    },
+    "/technicians": {
+      "get": {
+        "tags": ["Technicians"],
+        "summary": "Search/filter technicians and optionally evaluate eligibility for [start, end)",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "skillId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "skill", "in": "query", "schema": { "type": "string" } },
+          { "name": "requiredSkillId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "excludeWorkOrderId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "isActive", "in": "query", "schema": { "type": "string", "enum": ["true", "false"] } },
+          { "name": "start", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "end", "in": "query", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": { "description": "List of technicians with skills, shift window, and optional eligibility" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_TIME_RANGE" },
+          "401": { "description": "UNAUTHORIZED" }
+        }
+      },
+      "post": {
+        "tags": ["Technicians"],
+        "summary": "Create technician with skill links and daily shift (Dispatcher, Manager)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "phone", "dailyShiftStart", "dailyShiftEnd"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+                  "email": { "type": "string", "format": "email" },
+                  "phone": { "type": "string", "pattern": "^[+]?[\\d\\s().-]{7,25}$" },
+                  "isActive": { "type": "boolean", "default": true },
+                  "skillIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                  "dailyShiftStart": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                  "dailyShiftEnd": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created technician" },
+          "400": { "description": "VALIDATION_ERROR, INVALID_SKILL_REFERENCE, INVALID_SHIFT, or INVALID_SHIFT_WINDOW" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN" },
+          "409": { "description": "TECHNICIAN_EMAIL_EXISTS" }
+        }
+      }
+    },
+    "/technicians/{id}": {
+      "get": {
+        "tags": ["Technicians"],
+        "summary": "Get technician by ID",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "Technician details" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "404": { "description": "TECHNICIAN_NOT_FOUND" }
+        }
+      },
+      "put": {
+        "tags": ["Technicians"],
+        "summary": "Update technician profile, skills, and daily shift (Dispatcher, Manager)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "phone", "dailyShiftStart", "dailyShiftEnd"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+                  "email": { "type": "string", "format": "email" },
+                  "phone": { "type": "string", "pattern": "^[+]?[\\d\\s().-]{7,25}$" },
+                  "isActive": { "type": "boolean" },
+                  "skillIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                  "dailyShiftStart": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                  "dailyShiftEnd": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated technician" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_SKILL_REFERENCE" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN" },
+          "404": { "description": "TECHNICIAN_NOT_FOUND" },
+          "409": { "description": "TECHNICIAN_EMAIL_EXISTS" }
+        }
+      }
+    },
+    "/technicians/{id}/status": {
+      "patch": {
+        "tags": ["Technicians"],
+        "summary": "Activate or deactivate technician (Dispatcher, Manager)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["isActive"],
+                "properties": { "isActive": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated technician status" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN" },
+          "404": { "description": "TECHNICIAN_NOT_FOUND" }
+        }
+      }
+    },
+    "/technician/work-orders": {
+      "get": {
+        "tags": ["Workflow"],
+        "summary": "List work orders assigned to authenticated technician (Technician)",
+        "responses": {
+          "200": { "description": "Technician assigned jobs (`SCHEDULED`, `IN_PROGRESS`, `COMPLETED`)" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Dispatcher/Manager" }
+        }
+      }
+    },
+    "/work-orders": {
+      "post": {
+        "tags": ["Work Orders"],
+        "summary": "Create work order in PLANNED status (Dispatcher)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["customerReference", "jobSummary", "serviceAddress", "requiredSkillId", "plannedDurationMinutes"],
+                "properties": {
+                  "customerReference": { "type": "string", "pattern": "^CUST-[A-Z0-9]{4,12}$" },
+                  "jobSummary": { "type": "string", "minLength": 5, "maxLength": 300 },
+                  "serviceAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+                  "requiredSkillId": { "type": "string", "format": "uuid" },
+                  "priority": { "$ref": "#/components/schemas/WorkOrderPriority" },
+                  "plannedDurationMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created work order" },
+          "400": { "description": "VALIDATION_ERROR, INVALID_SKILL_REFERENCE, or INVALID_DURATION" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for non-Dispatcher roles" }
+        }
+      },
+      "get": {
+        "tags": ["Work Orders"],
+        "summary": "List work orders (Technicians see only assigned orders)",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/WorkOrderStatus" } },
+          { "name": "priority", "in": "query", "schema": { "$ref": "#/components/schemas/WorkOrderPriority" } },
+          { "name": "requiredSkillId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "List of work orders" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" }
+        }
+      }
+    },
+    "/work-orders/unassigned": {
+      "get": {
+        "tags": ["Work Orders", "Capacity"],
+        "summary": "List PLANNED work orders with backend eligibility blocker analysis (Dispatcher, Manager)",
+        "parameters": [{ "name": "date", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } }],
+        "responses": {
+          "200": { "description": "Unassigned work orders with qualification reason codes and explanations" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Technician role" }
+        }
+      }
+    },
+    "/work-orders/{id}": {
+      "get": {
+        "tags": ["Work Orders"],
+        "summary": "Get work order details, assignments, and audit events",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "Work order detail" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for unassigned Technician" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" }
+        }
+      }
+    },
+    "/work-orders/{id}/assign": {
+      "post": {
+        "tags": ["Scheduling"],
+        "summary": "Transactionally assign qualified active technician inside shift without [start, end) overlaps (Dispatcher)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["technicianId", "scheduledStart", "scheduledEnd"],
+                "properties": {
+                  "technicianId": { "type": "string", "format": "uuid" },
+                  "scheduledStart": { "type": "string", "format": "date-time" },
+                  "scheduledEnd": { "type": "string", "format": "date-time" },
+                  "notes": { "type": "string", "maxLength": 500 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Assigned work order and recorded ScheduleEvent" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_TIME_RANGE" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Dispatcher required)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND or TECHNICIAN_NOT_FOUND" },
+          "409": { "description": "SCHEDULING_CONFLICT, INVALID_STATUS_TRANSITION, or INVALID_WORK_ORDER_STATUS" }
+        }
+      }
+    },
+    "/work-orders/{id}/reschedule": {
+      "post": {
+        "tags": ["Scheduling"],
+        "summary": "Reschedule an ASSIGNED work order prior to work start while preserving history (Dispatcher)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["scheduledStart", "scheduledEnd"],
+                "properties": {
+                  "technicianId": { "type": "string", "format": "uuid" },
+                  "scheduledStart": { "type": "string", "format": "date-time" },
+                  "scheduledEnd": { "type": "string", "format": "date-time" },
+                  "notes": { "type": "string", "maxLength": 500 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Rescheduled work order" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_TIME_RANGE" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Dispatcher required)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND or TECHNICIAN_NOT_FOUND" },
+          "409": { "description": "INVALID_STATUS_TRANSITION, INVALID_WORK_ORDER_STATUS, or SCHEDULING_CONFLICT" }
+        }
+      }
+    },
+    "/work-orders/{id}/schedule": {
+      "get": {
+        "tags": ["Scheduling"],
+        "summary": "View work order assignment timeline and optional slot evaluation",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "start", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "end", "in": "query", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": { "description": "Assignments, events, and optional technician evaluations" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_TIME_RANGE" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for unassigned Technician" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" }
+        }
+      }
+    },
+    "/schedule-events": {
+      "get": {
+        "tags": ["Scheduling"],
+        "summary": "Query immutable schedule audit events (Dispatcher, Manager)",
+        "parameters": [
+          { "name": "workOrderId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "technicianId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "date", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } }
+        ],
+        "responses": {
+          "200": { "description": "Schedule events list ordered newest first" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Technician role" }
+        }
+      }
+    },
+    "/work-orders/{id}/start": {
+      "post": {
+        "tags": ["Workflow"],
+        "summary": "Start assigned work order (ASSIGNED -> IN_PROGRESS) and record startedAt (Assigned Technician)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "Started work order" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Only assigned Technician allowed)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" },
+          "409": { "description": "INVALID_STATUS_TRANSITION" }
+        }
+      }
+    },
+    "/work-orders/{id}/progress": {
+      "post": {
+        "tags": ["Workflow"],
+        "summary": "Log progress notes event on IN_PROGRESS job (Assigned Technician)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["notes"],
+                "properties": { "notes": { "type": "string", "minLength": 2, "maxLength": 1000 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated work order with PROGRESS_RECORDED event" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Only assigned Technician allowed)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" },
+          "409": { "description": "INVALID_STATUS_TRANSITION" }
+        }
+      }
+    },
+    "/work-orders/{id}/complete": {
+      "post": {
+        "tags": ["Workflow"],
+        "summary": "Complete IN_PROGRESS job with completionNotes and positive actualDurationMinutes (Assigned Technician)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["completionNotes", "actualDurationMinutes"],
+                "properties": {
+                  "completionNotes": { "type": "string", "minLength": 2, "maxLength": 2000 },
+                  "actualDurationMinutes": { "type": "integer", "minimum": 1, "maximum": 2880 },
+                  "actualEndTime": { "type": "string", "format": "date-time" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Completed work order preserving separate plannedDurationMinutes" },
+          "400": { "description": "VALIDATION_ERROR or INVALID_END_TIME" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Only assigned Technician allowed)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" },
+          "409": { "description": "INVALID_STATUS_TRANSITION" }
+        }
+      }
+    },
+    "/work-orders/{id}/cancel": {
+      "post": {
+        "tags": ["Workflow", "Work Orders"],
+        "summary": "Cancel PLANNED or ASSIGNED work order and release scheduled capacity (Dispatcher)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "reason": { "type": "string", "maxLength": 500 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cancelled work order with CAPACITY_RELEASED event" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN (Dispatcher required)" },
+          "404": { "description": "WORK_ORDER_NOT_FOUND" },
+          "409": { "description": "INVALID_STATUS_TRANSITION" }
+        }
+      }
+    },
+    "/workload": {
+      "get": {
+        "tags": ["Capacity"],
+        "summary": "Daily technician workload summary (Dispatcher, Manager)",
+        "parameters": [{ "name": "date", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } }],
+        "responses": {
+          "200": { "description": "Workload KPIs and per-technician utilization metrics" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Technician role" }
+        }
+      }
+    },
+    "/capacity-board": {
+      "get": {
+        "tags": ["Capacity"],
+        "summary": "Daily capacity timeline board with free slots and filtered assignments (Dispatcher, Manager)",
+        "parameters": [
+          { "name": "date", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } },
+          { "name": "skill", "in": "query", "schema": { "type": "string" } },
+          { "name": "isActive", "in": "query", "schema": { "type": "string", "enum": ["true", "false"] } },
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/WorkOrderStatus" } }
+        ],
+        "responses": {
+          "200": { "description": "Technician capacity rows and free intervals" },
+          "400": { "description": "VALIDATION_ERROR" },
+          "401": { "description": "UNAUTHORIZED" },
+          "403": { "description": "FORBIDDEN for Technician role" }
+        }
+      }
+    }
+  }
+}
