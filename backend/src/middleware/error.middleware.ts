@@ -44,7 +44,110 @@ export function errorHandler(
     return;
   }
 
+  if (err instanceof Prisma.PrismaClientInitializationError) {
+    console.error("Database initialization error:", err.message);
+    if (
+      err.errorCode === "P1000" ||
+      /authentication failed|valid database credentials/i.test(err.message)
+    ) {
+      res.status(503).json({
+        error: {
+          code: "DATABASE_AUTH_ERROR",
+          message:
+            "Database authentication failed. Check DATABASE_URL credentials in backend/.env."
+        }
+      });
+      return;
+    }
+
+    if (err.errorCode === "P1003" || /database .* does not exist/i.test(err.message)) {
+      res.status(503).json({
+        error: {
+          code: "DATABASE_NOT_FOUND",
+          message:
+            "Configured database does not exist. Start PostgreSQL and run 'npm run db:migrate:deploy' from the project root."
+        }
+      });
+      return;
+    }
+
+    res.status(503).json({
+      error: {
+        code: "DATABASE_UNAVAILABLE",
+        message:
+          "Database service is unavailable. Ensure PostgreSQL is running (or run 'npm run dev' from the project root to start it automatically)."
+      }
+    });
+    return;
+  }
+
+  if (err instanceof Prisma.PrismaClientRustPanicError) {
+    console.error("Database engine panic:", err.message);
+    res.status(503).json({
+      error: {
+        code: "DATABASE_UNAVAILABLE",
+        message:
+          "Database service encountered an internal engine error. Ensure PostgreSQL is running and retry."
+      }
+    });
+    return;
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === "P1000") {
+      console.error("Database authentication error:", err.message);
+      res.status(503).json({
+        error: {
+          code: "DATABASE_AUTH_ERROR",
+          message:
+            "Database authentication failed. Check DATABASE_URL credentials in backend/.env."
+        }
+      });
+      return;
+    }
+
+    if (err.code === "P1003") {
+      console.error("Database missing error:", err.message);
+      res.status(503).json({
+        error: {
+          code: "DATABASE_NOT_FOUND",
+          message:
+            "Configured database does not exist. Start PostgreSQL and run 'npm run db:migrate:deploy' from the project root."
+        }
+      });
+      return;
+    }
+
+    if (
+      err.code === "P1001" ||
+      err.code === "P1002" ||
+      err.code === "P1008" ||
+      err.code === "P1017" ||
+      err.code === "P2024"
+    ) {
+      console.error(`Database unavailable (${err.code}):`, err.message);
+      res.status(503).json({
+        error: {
+          code: "DATABASE_UNAVAILABLE",
+          message:
+            "Database service is unavailable. Ensure PostgreSQL is running (or run 'npm run dev' from the project root to start it automatically)."
+        }
+      });
+      return;
+    }
+
+    if (err.code === "P2021" || err.code === "P2022") {
+      console.error(`Database schema error (${err.code}):`, err.message);
+      res.status(503).json({
+        error: {
+          code: "DATABASE_SCHEMA_OUTDATED",
+          message:
+            "Database schema is not initialized or out of date. Run 'npm run db:migrate:deploy && npm run db:seed' from the project root."
+        }
+      });
+      return;
+    }
+
     if (err.code === "P2002") {
       res.status(409).json({
         error: {

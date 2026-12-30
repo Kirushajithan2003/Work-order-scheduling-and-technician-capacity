@@ -4,6 +4,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
+import { prisma } from "./config/prisma";
 import { errorHandler } from "./middleware/error.middleware";
 import { authRouter } from "./routes/auth.routes";
 import { capacityBoardRouter, workloadRouter } from "./routes/capacity.routes";
@@ -32,8 +33,22 @@ export function createApp() {
   );
   app.use(express.json({ limit: "100kb" }));
 
-  app.get("/health", (_req, res) => {
-    res.status(200).json({ status: "ok" });
+  app.get("/health", async (_req, res) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      res.status(200).json({ status: "ok", database: "connected" });
+    } catch (err) {
+      console.error("Health check database failure:", err instanceof Error ? err.message : err);
+      res.status(503).json({
+        status: "error",
+        database: "unavailable",
+        error: {
+          code: "DATABASE_UNAVAILABLE",
+          message:
+            "Database service is unavailable. Ensure PostgreSQL is running (or run 'npm run dev' from the project root to start it automatically)."
+        }
+      });
+    }
   });
 
   app.get("/openapi.json", (_req, res) => {
