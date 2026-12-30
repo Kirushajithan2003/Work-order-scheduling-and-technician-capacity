@@ -26,10 +26,11 @@ const baseTechnicianSchema = z.object({
     .regex(TIME_24H_REGEX, "Daily shift end must be in HH:mm 24-hour format")
 });
 
-function withShiftChronologyValidation<T extends z.ZodTypeAny>(schema: T) {
+function withShiftChronologyValidation<T extends z.ZodObject<z.ZodRawShape>>(schema: T) {
   return schema.superRefine((data, ctx) => {
-    const start = parseShiftMinutes(data.dailyShiftStart);
-    const end = parseShiftMinutes(data.dailyShiftEnd);
+    const shift = data as unknown as { dailyShiftStart: string; dailyShiftEnd: string };
+    const start = parseShiftMinutes(shift.dailyShiftStart);
+    const end = parseShiftMinutes(shift.dailyShiftEnd);
     if (start !== null && end !== null && start >= end) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -49,7 +50,7 @@ export const updateTechnicianSchema = withShiftChronologyValidation(
 );
 
 export const updateTechnicianStatusSchema = z.object({
-  isActive: z.boolean({ required_error: "isActive boolean is required" })
+  isActive: z.boolean({ error: "isActive boolean is required" })
 });
 
 export const listTechniciansQuerySchema = z.object({

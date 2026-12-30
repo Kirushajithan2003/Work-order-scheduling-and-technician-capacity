@@ -3,6 +3,11 @@ import { z } from "zod";
 
 dotenv.config();
 
+if (process.env.NODE_ENV === "test") {
+  process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/workorder_scheduling_test";
+  process.env.JWT_SECRET ??= "test-jwt-secret-key-at-least-32-chars";
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),

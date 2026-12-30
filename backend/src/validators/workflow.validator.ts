@@ -16,8 +16,7 @@ export const completeWorkOrderSchema = z.object({
     .max(2000, "Completion notes must be at most 2000 characters"),
   actualDurationMinutes: z
     .number({
-      required_error: "Actual work duration in minutes is required",
-      invalid_type_error: "Actual work duration must be a number"
+      error: "Actual work duration in minutes is required"
     })
     .int("Actual work duration must be a whole number of minutes")
     .positive("Actual work duration must be greater than 0")

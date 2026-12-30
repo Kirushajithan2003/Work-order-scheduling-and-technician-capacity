@@ -34,8 +34,7 @@ export const createWorkOrderSchema = z
     priority: workOrderPriorityEnum.default("MEDIUM"),
     plannedDurationMinutes: z
       .number({
-        required_error: "Planned duration in minutes is required",
-        invalid_type_error: "Planned duration must be a number"
+        error: "Planned duration in minutes is required"
       })
       .int("Planned duration must be a whole number of minutes")
       .positive("Planned duration must be greater than 0")
